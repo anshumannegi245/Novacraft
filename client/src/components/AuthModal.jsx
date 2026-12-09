@@ -48,7 +48,7 @@ export default function AuthModal({ isOpen, onClose, promptMessage, onAuthSucces
         <div className="flex items-start justify-between">
           <div>
             <h2 className="text-lg font-bold text-slate-900">
-              {mode === 'login' ? 'Sign in to RoomCraft' : 'Create your account'}
+              {mode === 'login' ? 'Sign in to NovaCraft' : 'Create your account'}
             </h2>
             <p className="mt-1 text-xs text-slate-500">
               {promptMessage || 'Save your room designs to the cloud and generate shareable links.'}

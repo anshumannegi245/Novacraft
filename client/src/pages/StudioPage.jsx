@@ -110,7 +110,7 @@ export default function StudioPage() {
     }
 
     const link = document.createElement('a');
-    const safeName = (projectTitle || 'roomcraft-design').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const safeName = (projectTitle || 'novacraft-design').toLowerCase().replace(/[^a-z0-9]+/g, '-');
     link.download = `${safeName}-${viewMode}.png`;
     link.href = dataUrl;
     link.click();

@@ -44,7 +44,7 @@ export default function PublicDesignPage() {
   if (loading) {
     return (
       <div className="flex h-screen items-center justify-center bg-stone-50 text-sm text-slate-500">
-        Loading shared RoomCraft design...
+        Loading shared NovaCraft design...
       </div>
     );
   }
@@ -53,12 +53,12 @@ export default function PublicDesignPage() {
     return (
       <div className="flex h-screen flex-col items-center justify-center gap-4 bg-stone-50 p-6 text-center">
         <p className="text-sm font-medium text-slate-700">{error}</p>
-        <button
+          <button
           onClick={() => navigate('/')}
           className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Open RoomCraft Studio
+          Open NovaCraft Studio
         </button>
       </div>
     );
@@ -68,9 +68,7 @@ export default function PublicDesignPage() {
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-stone-50">
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white">
-            <Box className="h-4 w-4" />
-          </div>
+          <img src="/novacraft-logo.png" alt="NovaCraft" className="h-8 w-8 object-contain" />
           <div>
             <h1 className="text-sm font-bold text-slate-900">{designData.title}</h1>
             <p className="text-[11px] text-slate-500">

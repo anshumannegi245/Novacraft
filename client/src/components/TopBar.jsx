@@ -58,10 +58,10 @@ export default function TopBar({
       {/* Left: Logo + Editable Title */}
       <div className="flex items-center gap-3">
         <Link to="/" className="flex items-center gap-2 transition hover:opacity-80" title="Back to Home">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-sm">
-            <Box className="h-4 w-4" />
-          </div>
-          <span className="text-sm font-bold tracking-tight text-slate-900">RoomCraft</span>
+          <img src="/novacraft-logo.png" alt="NovaCraft" className="h-8 w-8 object-contain" />
+          <span className="text-sm font-bold tracking-tight text-slate-900">
+            Nova<span className="text-emerald-700">Craft</span>
+          </span>
         </Link>
 
         <div className="h-5 w-px bg-slate-200" />

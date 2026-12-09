@@ -38,10 +38,13 @@ export default function HomePage() {
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm">
-              <Box className="h-5 w-5" />
+            <img src="/novacraft-logo.png" alt="NovaCraft" className="h-9 w-9 object-contain" />
+            <div className="leading-tight">
+              <span className="text-base font-bold tracking-tight text-slate-900">
+                Nova<span className="text-emerald-700">Craft</span>
+              </span>
+              <p className="text-[10px] font-medium text-slate-500">Craft Your Dream Space.</p>
             </div>
-            <span className="text-base font-bold tracking-tight text-slate-900">RoomCraft</span>
           </div>
 
           <nav className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex">
