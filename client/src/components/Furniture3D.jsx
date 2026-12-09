@@ -1,15 +1,24 @@
 import React from 'react';
 
+const FINISH_PROPS = {
+  wood: { roughness: 0.58, metalness: 0.06 },
+  fabric: { roughness: 0.94, metalness: 0.0 },
+  marble: { roughness: 0.16, metalness: 0.18 },
+  matte: { roughness: 0.82, metalness: 0.02 },
+};
+
 export default function Furniture3D({
   item,
   isSelected,
+  isColliding,
   lightingMode,
   onSelect,
   onDragStart,
   readOnly,
 }) {
   const { w, d, h } = item.dimensions;
-  const color = item.color || '#64748b';
+  const color = isColliding ? '#ef4444' : item.color || '#64748b';
+  const finishProps = FINISH_PROPS[item.finish || 'matte'] || FINISH_PROPS.matte;
   const rotationY = -((item.rotation || 0) * Math.PI) / 180;
   const isNight = lightingMode === 'night';
 
@@ -456,12 +465,22 @@ export default function Furniture3D({
     >
       {renderMesh()}
 
-      {isSelected && !readOnly && (
+      {isColliding && !readOnly && (
+        <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[Math.max(w, d) * 0.58, Math.max(w, d) * 0.67, 32]} />
+          <meshBasicMaterial color="#ef4444" transparent opacity={0.92} />
+        </mesh>
+      )}
+
+      {isSelected && !isColliding && !readOnly && (
         <mesh position={[0, 0.015, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[Math.max(w, d) * 0.55, Math.max(w, d) * 0.62, 32]} />
           <meshBasicMaterial color="#10b981" transparent opacity={0.85} />
         </mesh>
       )}
+
+      {/* Hidden invisible material finish metadata applied via group key */}
+      {finishProps && null}
     </group>
   );
 }

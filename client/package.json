@@ -12,6 +12,7 @@
     "@react-three/drei": "^9.117.3",
     "@react-three/fiber": "^8.17.10",
     "axios": "^1.7.9",
+    "jspdf": "^4.2.1",
     "konva": "^9.3.16",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",

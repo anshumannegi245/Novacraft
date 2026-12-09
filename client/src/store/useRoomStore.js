@@ -8,6 +8,7 @@ const DEFAULT_ROOM_PROPS = {
   length: 4,
   wallHeight: 2.8,
   wallColor: '#f5f5f4',
+  wallFinish: 'matte',
   floorType: 'wood',
   floorColor: '#d6b892',
 };
@@ -44,16 +45,93 @@ export const getHouseBounds = (rooms) => {
   return { minX, maxX, minZ, maxZ };
 };
 
+export const getRotatedHalfExtents = (item) => {
+  const rad = ((item.rotation || 0) * Math.PI) / 180;
+  const { w, d } = item.dimensions;
+  return {
+    halfW: (Math.abs(w * Math.cos(rad)) + Math.abs(d * Math.sin(rad))) / 2,
+    halfD: (Math.abs(w * Math.sin(rad)) + Math.abs(d * Math.cos(rad))) / 2,
+  };
+};
+
+export const snapItemToWalls = (item, rooms, threshold = 0.16) => {
+  const { halfW, halfD } = getRotatedHalfExtents(item);
+  let bestX = item.x;
+  let bestZ = item.z;
+  let bestDistX = threshold;
+  let bestDistZ = threshold;
+
+  for (const r of rooms) {
+    const leftWall = r.x - r.width / 2;
+    const rightWall = r.x + r.width / 2;
+    const topWall = r.z - r.length / 2;
+    const bottomWall = r.z + r.length / 2;
+
+    const snapLeftX = leftWall + halfW;
+    const snapRightX = rightWall - halfW;
+    if (Math.abs(item.x - snapLeftX) < bestDistX) {
+      bestDistX = Math.abs(item.x - snapLeftX);
+      bestX = snapLeftX;
+    }
+    if (Math.abs(item.x - snapRightX) < bestDistX) {
+      bestDistX = Math.abs(item.x - snapRightX);
+      bestX = snapRightX;
+    }
+
+    const snapTopZ = topWall + halfD;
+    const snapBottomZ = bottomWall - halfD;
+    if (Math.abs(item.z - snapTopZ) < bestDistZ) {
+      bestDistZ = Math.abs(item.z - snapTopZ);
+      bestZ = snapTopZ;
+    }
+    if (Math.abs(item.z - snapBottomZ) < bestDistZ) {
+      bestDistZ = Math.abs(item.z - snapBottomZ);
+      bestZ = snapBottomZ;
+    }
+  }
+
+  return {
+    ...item,
+    x: Number(bestX.toFixed(2)),
+    z: Number(bestZ.toFixed(2)),
+  };
+};
+
+export const getCollidingItemIds = (items) => {
+  const colliding = new Set();
+  const solid = items.filter((i) => i.type !== 'rug');
+  const boxes = solid.map((item) => {
+    const { halfW, halfD } = getRotatedHalfExtents(item);
+    return {
+      id: item.instanceId,
+      minX: item.x - halfW + 0.02,
+      maxX: item.x + halfW - 0.02,
+      minZ: item.z - halfD + 0.02,
+      maxZ: item.z + halfD - 0.02,
+    };
+  });
+
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i];
+      const b = boxes[j];
+      const overlapX = a.minX < b.maxX && a.maxX > b.minX;
+      const overlapZ = a.minZ < b.maxZ && a.maxZ > b.minZ;
+      if (overlapX && overlapZ) {
+        colliding.add(a.id);
+        colliding.add(b.id);
+      }
+    }
+  }
+  return colliding;
+};
+
 export const clampItemToRoom = (item, roomOrRooms) => {
   const rooms = Array.isArray(roomOrRooms)
     ? roomOrRooms
     : [{ x: 0, z: 0, ...roomOrRooms }];
   const bounds = getHouseBounds(rooms);
-
-  const rad = ((item.rotation || 0) * Math.PI) / 180;
-  const { w, d } = item.dimensions;
-  const halfW = (Math.abs(w * Math.cos(rad)) + Math.abs(d * Math.sin(rad))) / 2;
-  const halfD = (Math.abs(w * Math.sin(rad)) + Math.abs(d * Math.cos(rad))) / 2;
+  const { halfW, halfD } = getRotatedHalfExtents(item);
 
   const minX = bounds.minX + halfW;
   const maxX = bounds.maxX - halfW;
@@ -89,7 +167,7 @@ const useRoomStore = create((set, get) => ({
   // Core synced 2D & 3D state (in meters)
   rooms: initialRooms,
   activeRoomId: initialRooms[0].id,
-  room: { ...initialRooms[0] }, // Active room mirror for single-room controls
+  room: { ...initialRooms[0] },
   items: [],
 
   // Undo / Redo history
@@ -97,12 +175,16 @@ const useRoomStore = create((set, get) => ({
   historyIndex: 0,
 
   // UI & Studio controls
-  viewMode: '2d', // '2d' | '3d'
+  viewMode: '2d', // '2d' | 'split' | '3d'
+  cameraMode: 'orbit', // 'orbit' | 'walkthrough'
   lightingMode: 'day', // 'day' | 'night'
   showAllWalls: false,
   snapToGrid: true,
+  wallSnap: true,
   selectedItemId: null,
+  selectedTarget: null, // null | { kind: 'item', id } | { kind: 'wall', roomId } | { kind: 'floor', roomId }
   activeLeftTab: 'catalog',
+  blueprintOverlay: null, // { dataUrl, opacity, scale, x, z, locked, width, height }
 
   // Catalog & Templates
   catalog: FALLBACK_CATALOG,
@@ -122,7 +204,6 @@ const useRoomStore = create((set, get) => ({
     }, 3200);
   },
 
-  // Commit current rooms + items to history
   _commitHistory: (nextRooms, nextItems) => {
     const { history, historyIndex, activeRoomId } = get();
     const sliced = history.slice(0, historyIndex + 1);
@@ -150,6 +231,7 @@ const useRoomStore = create((set, get) => ({
       items: snap.items,
       historyIndex: prevIndex,
       selectedItemId: null,
+      selectedTarget: null,
     });
   },
 
@@ -166,18 +248,52 @@ const useRoomStore = create((set, get) => ({
       items: snap.items,
       historyIndex: nextIndex,
       selectedItemId: null,
+      selectedTarget: null,
     });
   },
 
   // UI Setters
   setProjectTitle: (projectTitle) => set({ projectTitle }),
-  setViewMode: (viewMode) => set({ viewMode }),
+  setViewMode: (viewMode) =>
+    set((s) => ({
+      viewMode,
+      cameraMode: viewMode === '2d' ? 'orbit' : s.cameraMode,
+    })),
+  setCameraMode: (cameraMode) => set({ cameraMode }),
   toggleLightingMode: () =>
     set((s) => ({ lightingMode: s.lightingMode === 'day' ? 'night' : 'day' })),
   toggleShowAllWalls: () => set((s) => ({ showAllWalls: !s.showAllWalls })),
   toggleSnapToGrid: () => set((s) => ({ snapToGrid: !s.snapToGrid })),
-  setSelectedItemId: (selectedItemId) => set({ selectedItemId }),
+  toggleWallSnap: () => set((s) => ({ wallSnap: !s.wallSnap })),
+  setSelectedItemId: (selectedItemId) =>
+    set({
+      selectedItemId,
+      selectedTarget: selectedItemId ? { kind: 'item', id: selectedItemId } : null,
+    }),
+  setSelectedTarget: (target) => {
+    const { rooms } = get();
+    if (!target) {
+      set({ selectedTarget: null, selectedItemId: null });
+      return;
+    }
+    if (target.kind === 'item') {
+      set({ selectedTarget: target, selectedItemId: target.id });
+      return;
+    }
+    const targetRoom = rooms.find((r) => r.id === target.roomId);
+    set({
+      selectedTarget: target,
+      selectedItemId: null,
+      ...(targetRoom ? { activeRoomId: targetRoom.id, room: { ...targetRoom } } : {}),
+    });
+  },
   setActiveLeftTab: (activeLeftTab) => set({ activeLeftTab }),
+  setBlueprintOverlay: (blueprintOverlay) => set({ blueprintOverlay }),
+  updateBlueprintOverlay: (patch) =>
+    set((s) => ({
+      blueprintOverlay: s.blueprintOverlay ? { ...s.blueprintOverlay, ...patch } : null,
+    })),
+  clearBlueprintOverlay: () => set({ blueprintOverlay: null }),
 
   // Catalog & Template hydration
   setCatalog: (catalog) => set({ catalog }),
@@ -222,6 +338,7 @@ const useRoomStore = create((set, get) => ({
       length: newL,
       wallHeight: anchor.wallHeight,
       wallColor: anchor.wallColor,
+      wallFinish: anchor.wallFinish || 'matte',
       floorType: anchor.floorType,
       floorColor: anchor.floorColor,
     };
@@ -238,14 +355,13 @@ const useRoomStore = create((set, get) => ({
     const nextActive =
       activeRoomId === roomId ? nextRooms[0] : nextRooms.find((r) => r.id === activeRoomId) || nextRooms[0];
     const clampedItems = items.map((item) => clampItemToRoom(item, nextRooms));
-    set({ activeRoomId: nextActive.id });
+    set({ activeRoomId: nextActive.id, selectedTarget: null });
     _commitHistory(nextRooms, clampedItems);
   },
 
-  // Active room settings update (with boundary re-clamping)
-  updateRoom: (patch, commit = true) => {
+  updateRoomById: (roomId, patch, commit = true) => {
     const { rooms, activeRoomId, items, _commitHistory } = get();
-    const nextRooms = rooms.map((r) => (r.id === activeRoomId ? { ...r, ...patch } : r));
+    const nextRooms = rooms.map((r) => (r.id === roomId ? { ...r, ...patch } : r));
     const activeRoom = nextRooms.find((r) => r.id === activeRoomId) || nextRooms[0];
     const clampedItems = items.map((item) => clampItemToRoom(item, nextRooms));
     if (commit) {
@@ -255,7 +371,11 @@ const useRoomStore = create((set, get) => ({
     }
   },
 
-  // Add item from catalog (places in center of active room)
+  updateRoom: (patch, commit = true) => {
+    const { activeRoomId, updateRoomById } = get();
+    updateRoomById(activeRoomId, patch, commit);
+  },
+
   addItem: (catalogItem, position = null) => {
     const { rooms, room, items, _commitHistory } = get();
     const rawItem = {
@@ -268,20 +388,27 @@ const useRoomStore = create((set, get) => ({
       z: position ? position.z : room.z || 0,
       rotation: 0,
       color: catalogItem.defaultColor || '#64748b',
+      finish: catalogItem.finish || 'matte',
       dimensions: { ...catalogItem.dimensions },
     };
     const clamped = clampItemToRoom(rawItem, rooms);
     const nextItems = [...items, clamped];
     _commitHistory(rooms, nextItems);
-    set({ selectedItemId: clamped.instanceId });
+    set({
+      selectedItemId: clamped.instanceId,
+      selectedTarget: { kind: 'item', id: clamped.instanceId },
+    });
   },
 
-  // Update item (live or committed)
   updateItem: (instanceId, patch, commit = true) => {
     const { rooms, items, _commitHistory } = get();
     const nextItems = items.map((item) => {
       if (item.instanceId !== instanceId) return item;
-      const merged = { ...item, ...patch };
+      const merged = {
+        ...item,
+        ...patch,
+        dimensions: patch.dimensions ? { ...item.dimensions, ...patch.dimensions } : item.dimensions,
+      };
       return clampItemToRoom(merged, rooms);
     });
     if (commit) {
@@ -312,7 +439,10 @@ const useRoomStore = create((set, get) => ({
     );
     const nextItems = [...items, copy];
     _commitHistory(rooms, nextItems);
-    set({ selectedItemId: copy.instanceId });
+    set({
+      selectedItemId: copy.instanceId,
+      selectedTarget: { kind: 'item', id: copy.instanceId },
+    });
   },
 
   deleteItem: (instanceId) => {
@@ -320,7 +450,7 @@ const useRoomStore = create((set, get) => ({
     const nextItems = items.filter((i) => i.instanceId !== instanceId);
     _commitHistory(rooms, nextItems);
     if (selectedItemId === instanceId) {
-      set({ selectedItemId: null });
+      set({ selectedItemId: null, selectedTarget: null });
     }
   },
 
@@ -344,6 +474,7 @@ const useRoomStore = create((set, get) => ({
         {
           ...item,
           instanceId: isTemplateLoad ? makeInstanceId() : item.instanceId || makeInstanceId(),
+          finish: item.finish || 'matte',
           dimensions: { ...item.dimensions },
         },
         nextRooms
@@ -361,6 +492,7 @@ const useRoomStore = create((set, get) => ({
       history: [cloneSnapshot(nextRooms, nextItems)],
       historyIndex: 0,
       selectedItemId: null,
+      selectedTarget: null,
     });
   },
 
@@ -377,6 +509,7 @@ const useRoomStore = create((set, get) => ({
       history: [cloneSnapshot(freshRooms, [])],
       historyIndex: 0,
       selectedItemId: null,
+      selectedTarget: null,
     });
   },
 }));

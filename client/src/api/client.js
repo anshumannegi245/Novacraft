@@ -35,6 +35,7 @@ export const designsApi = {
   update: (id, data) => api.put(`/designs/${id}`, data),
   remove: (id) => api.delete(`/designs/${id}`),
   getPublic: (id) => api.get(`/designs/public/${id}`),
+  generateFromImage: (data) => api.post('/designs/generate-from-image', data, { timeout: 25000 }),
 };
 
 export default api;

@@ -1,7 +1,12 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { Stage, Layer, Rect, Line, Circle, Group, Text } from 'react-konva';
-import { Grid } from 'lucide-react';
-import useRoomStore, { clampItemToRoom, getHouseBounds } from '../store/useRoomStore';
+import { Stage, Layer, Rect, Line, Circle, Group, Text, Image as KonvaImage } from 'react-konva';
+import { Grid, Lock, Magnet, Unlock, X } from 'lucide-react';
+import useRoomStore, {
+  clampItemToRoom,
+  getCollidingItemIds,
+  getHouseBounds,
+  snapItemToWalls,
+} from '../store/useRoomStore';
 
 const BASE_SCALE = 90; // 1m = 90px
 
@@ -188,11 +193,30 @@ export default function Canvas2D({ stageRef, readOnly = false }) {
   const items = useRoomStore((s) => s.items);
   const selectedItemId = useRoomStore((s) => s.selectedItemId);
   const snapToGrid = useRoomStore((s) => s.snapToGrid);
+  const wallSnap = useRoomStore((s) => s.wallSnap);
   const setSelectedItemId = useRoomStore((s) => s.setSelectedItemId);
-  const selectRoom = useRoomStore((s) => s.selectRoom);
+  const setSelectedTarget = useRoomStore((s) => s.setSelectedTarget);
   const toggleSnapToGrid = useRoomStore((s) => s.toggleSnapToGrid);
+  const toggleWallSnap = useRoomStore((s) => s.toggleWallSnap);
   const updateItem = useRoomStore((s) => s.updateItem);
   const commitItemsSnapshot = useRoomStore((s) => s.commitItemsSnapshot);
+
+  const blueprintOverlay = useRoomStore((s) => s.blueprintOverlay);
+  const updateBlueprintOverlay = useRoomStore((s) => s.updateBlueprintOverlay);
+  const clearBlueprintOverlay = useRoomStore((s) => s.clearBlueprintOverlay);
+  const [blueprintImg, setBlueprintImg] = useState(null);
+
+  useEffect(() => {
+    if (!blueprintOverlay?.dataUrl) {
+      setBlueprintImg(null);
+      return;
+    }
+    const img = new window.Image();
+    img.onload = () => setBlueprintImg(img);
+    img.src = blueprintOverlay.dataUrl;
+  }, [blueprintOverlay?.dataUrl]);
+
+  const collidingIds = getCollidingItemIds(items);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -247,12 +271,16 @@ export default function Canvas2D({ stageRef, readOnly = false }) {
         nextZ = Math.round(nextZ * 10) / 10;
       }
 
-      const clamped = clampItemToRoom({ ...item, x: nextX, z: nextZ }, rooms);
+      let candidate = { ...item, x: nextX, z: nextZ };
+      if (wallSnap) {
+        candidate = snapItemToWalls(candidate, rooms, 0.16);
+      }
+      const clamped = clampItemToRoom(candidate, rooms);
       node.x(originX + clamped.x * scale);
       node.y(originY + clamped.z * scale);
       updateItem(item.instanceId, { x: clamped.x, z: clamped.z }, false);
     },
-    [originX, originY, scale, snapToGrid, rooms, updateItem, readOnly]
+    [originX, originY, scale, snapToGrid, wallSnap, rooms, updateItem, readOnly]
   );
 
   const handleDragEnd = useCallback(() => {
@@ -303,10 +331,10 @@ export default function Canvas2D({ stageRef, readOnly = false }) {
       />
 
       {!readOnly && (
-        <div className="absolute left-4 top-4 z-10 flex items-center gap-2">
+        <div className="absolute left-4 top-4 z-10 flex flex-wrap items-center gap-2">
           <button
             onClick={toggleSnapToGrid}
-            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium shadow-sm transition ${
+            className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-sm transition ${
               snapToGrid
                 ? 'border-emerald-500/40 bg-emerald-50 text-emerald-700'
                 : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -314,10 +342,22 @@ export default function Canvas2D({ stageRef, readOnly = false }) {
             title="Toggle 0.1m grid snapping"
           >
             <Grid className="h-3.5 w-3.5" />
-            Snap 0.1m: {snapToGrid ? 'On' : 'Off'}
+            Grid: {snapToGrid ? '0.1m' : 'Off'}
+          </button>
+          <button
+            onClick={toggleWallSnap}
+            className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-sm transition ${
+              wallSnap
+                ? 'border-emerald-500/40 bg-emerald-50 text-emerald-700'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+            }`}
+            title="Toggle magnetic wall-snapping"
+          >
+            <Magnet className="h-3.5 w-3.5" />
+            Wall Snap: {wallSnap ? 'On' : 'Off'}
           </button>
           <span className="rounded-lg border border-slate-200/80 bg-white/90 px-2.5 py-1.5 text-xs text-slate-500 shadow-sm">
-            1m = {Math.round(scale)}px · {rooms.length} {rooms.length === 1 ? 'Room' : 'Rooms'}
+            1m = {Math.round(scale)}px
           </span>
         </div>
       )}
@@ -424,14 +464,12 @@ export default function Canvas2D({ stageRef, readOnly = false }) {
                   strokeWidth={isActiveRoom ? 3 : 2}
                   onMouseDown={() => {
                     if (!readOnly) {
-                      setSelectedItemId(null);
-                      selectRoom(r.id);
+                      setSelectedTarget({ kind: 'floor', roomId: r.id });
                     }
                   }}
                   onTouchStart={() => {
                     if (!readOnly) {
-                      setSelectedItemId(null);
-                      selectRoom(r.id);
+                      setSelectedTarget({ kind: 'floor', roomId: r.id });
                     }
                   }}
                 />
@@ -454,9 +492,34 @@ export default function Canvas2D({ stageRef, readOnly = false }) {
             );
           })}
 
+          {/* Blueprint Trace Overlay (Mode 1) */}
+          {blueprintOverlay && blueprintImg && (() => {
+            const baseW = houseW * scale * (blueprintOverlay.scale || 1);
+            const aspect = blueprintImg.naturalHeight / Math.max(1, blueprintImg.naturalWidth);
+            const baseH = baseW * aspect;
+            return (
+              <KonvaImage
+                image={blueprintImg}
+                x={originX + (blueprintOverlay.x || 0) * scale - baseW / 2}
+                y={originY + (blueprintOverlay.z || 0) * scale - baseH / 2}
+                width={baseW}
+                height={baseH}
+                opacity={blueprintOverlay.opacity ?? 0.45}
+                draggable={!readOnly && !blueprintOverlay.locked}
+                listening={!readOnly && !blueprintOverlay.locked}
+                onDragEnd={(e) => {
+                  const nx = (e.target.x() + baseW / 2 - originX) / scale;
+                  const nz = (e.target.y() + baseH / 2 - originY) / scale;
+                  updateBlueprintOverlay({ x: Number(nx.toFixed(2)), z: Number(nz.toFixed(2)) });
+                }}
+              />
+            );
+          })()}
+
           {/* Furniture Items */}
           {sortedItems.map((item) => {
             const isSelected = item.instanceId === selectedItemId;
+            const isColliding = collidingIds.has(item.instanceId);
             const itemW = item.dimensions.w * scale;
             const itemD = item.dimensions.d * scale;
             const handleOffset = itemD / 2 + 22;
@@ -486,6 +549,22 @@ export default function Canvas2D({ stageRef, readOnly = false }) {
                 onDragEnd={handleDragEnd}
               >
                 <FurnitureSilhouette item={item} scale={scale} />
+
+                {/* Red collision warning highlight */}
+                {isColliding && (
+                  <Rect
+                    x={-itemW / 2 - 2}
+                    y={-itemD / 2 - 2}
+                    width={itemW + 4}
+                    height={itemD + 4}
+                    fill="#ef4444"
+                    opacity={0.18}
+                    stroke="#ef4444"
+                    strokeWidth={2}
+                    cornerRadius={4}
+                    listening={false}
+                  />
+                )}
 
                 {isSelected && !readOnly && (
                   <Group>
@@ -533,6 +612,56 @@ export default function Canvas2D({ stageRef, readOnly = false }) {
           })}
         </Layer>
       </Stage>
+
+      {/* Floating Blueprint Trace Controls */}
+      {blueprintOverlay && !readOnly && (
+        <div className="absolute bottom-4 left-4 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-xs shadow-lg backdrop-blur-md">
+          <span className="font-semibold text-emerald-700">Blueprint</span>
+          <label className="flex items-center gap-1.5 text-slate-600">
+            Opacity
+            <input
+              type="range"
+              min={0.1}
+              max={0.9}
+              step={0.05}
+              value={blueprintOverlay.opacity}
+              onChange={(e) => updateBlueprintOverlay({ opacity: Number(e.target.value) })}
+              className="w-16 accent-emerald-600"
+            />
+          </label>
+          <label className="flex items-center gap-1.5 text-slate-600">
+            Scale
+            <input
+              type="range"
+              min={0.4}
+              max={2.5}
+              step={0.05}
+              value={blueprintOverlay.scale}
+              onChange={(e) => updateBlueprintOverlay({ scale: Number(e.target.value) })}
+              className="w-16 accent-emerald-600"
+            />
+          </label>
+          <button
+            onClick={() => updateBlueprintOverlay({ locked: !blueprintOverlay.locked })}
+            className={`flex items-center gap-1 rounded-md border px-2 py-1 font-medium transition ${
+              blueprintOverlay.locked
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+            }`}
+            title={blueprintOverlay.locked ? 'Unlock blueprint position' : 'Lock blueprint position'}
+          >
+            {blueprintOverlay.locked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
+            {blueprintOverlay.locked ? 'Locked' : 'Lock'}
+          </button>
+          <button
+            onClick={clearBlueprintOverlay}
+            className="rounded-md p-1 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+            title="Remove blueprint overlay"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

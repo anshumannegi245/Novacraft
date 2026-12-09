@@ -2,8 +2,11 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import {
   Box,
+  Columns2,
   Download,
+  FileText,
   FolderOpen,
+  ImagePlus,
   LogOut,
   Moon,
   Redo2,
@@ -18,6 +21,8 @@ import useRoomStore from '../store/useRoomStore';
 
 export default function TopBar({
   onExportPng,
+  onDownloadPdf,
+  onOpenImportBlueprint,
   onSaveDesign,
   onShareDesign,
   onOpenAuth,
@@ -78,29 +83,41 @@ export default function TopBar({
 
       {/* Center: View Toggle, Undo/Redo, Lighting, Live HUD */}
       <div className="flex items-center gap-3">
-        {/* 2D / 3D Toggle */}
+        {/* 2D / Split / 3D Toggle */}
         <div className="flex items-center rounded-lg border border-slate-200 bg-stone-100 p-0.5">
           <button
             onClick={() => setViewMode('2d')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition ${
+            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
               viewMode === '2d'
                 ? 'bg-white text-emerald-700 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <Square className="h-3.5 w-3.5" />
-            2D Plan
+            2D
+          </button>
+          <button
+            onClick={() => setViewMode('split')}
+            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+              viewMode === 'split'
+                ? 'bg-white text-emerald-700 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+            title="Side-by-side 2D & 3D Split View"
+          >
+            <Columns2 className="h-3.5 w-3.5" />
+            Split
           </button>
           <button
             onClick={() => setViewMode('3d')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition ${
+            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
               viewMode === '3d'
                 ? 'bg-white text-emerald-700 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <Box className="h-3.5 w-3.5" />
-            3D View
+            3D
           </button>
         </div>
 
@@ -168,15 +185,33 @@ export default function TopBar({
         </div>
       </div>
 
-      {/* Right: Export, Save, Share, Auth */}
+      {/* Right: Import, Export, Save, Share, Auth */}
       <div className="flex items-center gap-2">
+        <button
+          onClick={onOpenImportBlueprint}
+          title="Import Room / Blueprint Image"
+          className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+        >
+          <ImagePlus className="h-3.5 w-3.5 text-emerald-600" />
+          <span className="hidden lg:inline">Import Blueprint</span>
+        </button>
+
+        <button
+          onClick={onDownloadPdf}
+          title="Download 3D Snapshot & Budget PDF"
+          className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+        >
+          <FileText className="h-3.5 w-3.5" />
+          <span className="hidden lg:inline">Snapshot &amp; Budget PDF</span>
+        </button>
+
         <button
           onClick={onExportPng}
           title="Export current view as PNG"
           className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
         >
           <Download className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Export PNG</span>
+          <span className="hidden xl:inline">PNG</span>
         </button>
 
         <button
