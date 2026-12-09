@@ -1,4 +1,4 @@
-# RoomCraft — 2D & 3D Home Design Studio
+# NovaCraft — 2D & 3D Home Design Studio
 
 NovaCraft is a full-stack MERN web application for designing custom rooms in real-time 2D and 3D. Users can place and customize furniture, switch seamlessly between a scaled 2D floor planner and an interactive 3D room with Day/Night lighting, load starter templates, track live room budget and floor space metrics, export PNGs, and save or share designs.
 
